@@ -1,5 +1,5 @@
 import type { On } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 const row = (text: string, kind: 'composer' | 'task-notification' = 'composer', isExpanded = false) =>
   ({
@@ -18,6 +18,7 @@ function engine(on: On) {
 }
 
 test('the icon copies the whole prompt, past what the card draws', async ($, on) => {
+  mock.store(on, { view: 'chat' })
   engine(on)
   const copied: string[] = []
   const toasts: string[] = []
@@ -42,6 +43,7 @@ test('the icon copies the whole prompt, past what the card draws', async ($, on)
 })
 
 test("a paste is drawn and copied without Claude Code's tags", async ($, on) => {
+  mock.store(on, { view: 'chat' })
   engine(on)
   const copied: string[] = []
   on('ui.copy', (_, e) => {
@@ -60,6 +62,7 @@ test("a paste is drawn and copied without Claude Code's tags", async ($, on) => 
 })
 
 test('a prompt that is only a paste starts at its first line, indent kept', async ($, on) => {
+  mock.store(on, { view: 'chat' })
   engine(on)
   const text = '\n\n<pasted_content id="97c4">\n  one\n  two\n</pasted_content id="97c4">\n'
   const ui = await $.ui.mount({ ...row(text), surface: 'terminal' })
@@ -68,6 +71,7 @@ test('a prompt that is only a paste starts at its first line, indent kept', asyn
 })
 
 test('a copy that fails says so', async ($, on) => {
+  mock.store(on, { view: 'chat' })
   engine(on)
   const toasts: string[] = []
   on('ui.copy', () => ({ value: { isCopied: false, reason: 'no-clipboard' } }))
@@ -84,6 +88,7 @@ test('a copy that fails says so', async ($, on) => {
 })
 
 test('the expanded transcript draws a long prompt whole', async ($, on) => {
+  mock.store(on, { view: 'chat' })
   engine(on)
   const ui = await $.ui.mount({ ...row(`${'x'.repeat(20_000)} end`, 'composer', true), surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /end$/ }))?.text).toContain('end')
@@ -91,6 +96,7 @@ test('the expanded transcript draws a long prompt whole', async ($, on) => {
 })
 
 test("other senders' rows and other surfaces keep the engine's drawing", async ($, on) => {
+  mock.store(on, { view: 'chat' })
   engine(on)
   for (const mount of [
     { ...row('done', 'task-notification'), surface: 'terminal' },
@@ -135,6 +141,7 @@ const code = (source: string, isClosed = true) =>
   }) as const
 
 test('a reply keeps its drawing and copies as markdown', async ($, on) => {
+  mock.store(on, { view: 'chat' })
   engine(on)
   const { copied, toasts } = clipboard(on)
   const ui = await $.ui.mount(reply('**Hi** there'))
@@ -146,6 +153,7 @@ test('a reply keeps its drawing and copies as markdown', async ($, on) => {
 })
 
 test('a summary, and a reply another plugin hides, get no button', async ($, on) => {
+  mock.store(on, { view: 'chat' })
   on('ui.render', ($, e) => {
     const { Box } = $.ui.resolve(e)
     return <Box display="none" />
@@ -158,6 +166,7 @@ test('a summary, and a reply another plugin hides, get no button', async ($, on)
 })
 
 test('a closed code block is a card that copies its source', async ($, on) => {
+  mock.store(on, { view: 'chat' })
   engine(on)
   const { copied, toasts } = clipboard(on)
   const source = 'def f():\n    return 1'
@@ -169,6 +178,7 @@ test('a closed code block is a card that copies its source', async ($, on) => {
 })
 
 test("an open code block keeps the engine's streaming", async ($, on) => {
+  mock.store(on, { view: 'chat' })
   engine(on)
   const ui = await $.ui.mount(code('', false))
   expect((await ui.find({ type: 'Text' }))?.text).toBe('engine')
@@ -176,6 +186,7 @@ test("an open code block keeps the engine's streaming", async ($, on) => {
 })
 
 test('a long prompt folds, opens and folds again, and always copies whole', async ($, on) => {
+  mock.store(on, { view: 'chat' })
   engine(on)
   const { copied } = clipboard(on)
   const text = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n')
@@ -191,6 +202,7 @@ test('a long prompt folds, opens and folds again, and always copies whole', asyn
 })
 
 test('a short prompt and the expanded transcript do not fold', async ($, on) => {
+  mock.store(on, { view: 'chat' })
   engine(on)
   const long = 'line\n'.repeat(30)
   for (const mount of [row('hello'), row(long, 'composer', true)]) {
@@ -201,6 +213,7 @@ test('a short prompt and the expanded transcript do not fold', async ($, on) => 
 })
 
 test('a long code block folds to its first lines and copies whole', async ($, on) => {
+  mock.store(on, { view: 'chat' })
   engine(on)
   const { copied } = clipboard(on)
   const source = Array.from({ length: 60 }, (_, i) => `x = ${i + 1}`).join('\n')
@@ -212,4 +225,52 @@ test('a long code block folds to its first lines and copies whole', async ($, on
   expect((await ui.find({ key: 'fold' }))?.text).toBe('Show less')
   expect(copied).toEqual([source])
   await ui.unmount()
+})
+
+const FOOTER = {
+  plugin: 'chat-view',
+  component: 'SessionMode',
+  requestId: 'footer',
+  props: { modes: [] },
+  surface: 'terminal',
+} as never
+
+test('tui by default: every row keeps the engine\'s drawing', async ($, on) => {
+  mock.store(on, {})
+  engine(on)
+  for (const mount of [{ ...row('hello'), surface: 'terminal' } as const, reply('hi'), code('x = 1')]) {
+    const ui = await $.ui.mount(mount)
+    expect((await ui.find({ type: 'Text' }))?.text).toBe('engine')
+    expect(await ui.find({ type: 'Button' })).toBeUndefined()
+    await ui.unmount()
+  }
+})
+
+test('the footer label switches the view, and the transcript follows', async ($, on) => {
+  mock.store(on, {})
+  engine(on)
+  const footer = await $.ui.mount(FOOTER)
+  const prompt = await $.ui.mount({ ...row('hello'), surface: 'terminal' })
+  expect((await footer.find({ key: 'chat-view' }))?.text).toBe('tui')
+
+  await footer.press({ key: 'chat-view' })
+  expect((await footer.find({ key: 'chat-view' }))?.text).toBe('chat')
+  expect(await prompt.find({ key: 'copy' })).toBeDefined()
+
+  await footer.press({ key: 'chat-view' })
+  expect((await footer.find({ key: 'chat-view' }))?.text).toBe('tui')
+  expect(await prompt.find({ key: 'copy' })).toBeUndefined()
+  await footer.unmount()
+  await prompt.unmount()
+})
+
+test('/chat-view toggles, sets and reports the view', async ($, on) => {
+  mock.store(on, {})
+  const run = async (args: string) => (await $.command.run({ command: 'chat-view', args } as never)).text
+  expect(await run('status')).toBe('tui view')
+  expect(await run('')).toBe('chat view')
+  expect(await run('chat')).toBe('chat view')
+  expect(await run('status')).toBe('chat view')
+  expect(await run('tui')).toBe('tui view')
+  expect(await run('fancy')).toBe('use /chat-view [chat|tui|status]')
 })

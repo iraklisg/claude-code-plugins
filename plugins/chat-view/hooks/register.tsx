@@ -1,5 +1,34 @@
 import { atom, memberOf, read, update } from 'claude-code'
-import type { Elements, EngineInterface, Register } from 'claude-code'
+import type { CoreEngineInterface, Elements, EngineInterface, Register } from 'claude-code'
+
+// The view lives in $.store, which outlives the session and /clear. Bumped on
+// every change, so the transcript and the footer redraw.
+const switched = atom({ plugin: 'chat-view', key: 'switched' } as const, 0)
+
+type View = 'tui' | 'chat'
+type Settings = Pick<CoreEngineInterface, 'state' | 'store'>
+const viewOf = async ($: Settings): Promise<View> => {
+  await read($, switched)
+
+  return (await $.store.get('view')) === 'chat' ? 'chat' : 'tui'
+}
+const choose = async ($: Settings, view: View) => {
+  await $.store.set('view', view)
+  await update($, switched, n => n + 1)
+}
+const other = (view: View): View => (view === 'chat' ? 'tui' : 'chat')
+
+// The footer label already shows a switch, so its output is hidden.
+const SWITCHES = new Set(['', 'chat', 'tui'])
+
+// Whether a drawing shows nothing: the engine's footer with no modes.
+const isBlank = (node: unknown): boolean => {
+  if (node == null || node === false || node === '') return true
+  if (Array.isArray(node)) return node.every(isBlank)
+  if (typeof node !== 'object' || !('type' in node) || node.type === 'Button') return false
+
+  return isBlank((node as { children?: unknown }).children)
+}
 
 const isOpen = atom({ plugin: 'chat-view', key: 'isOpen' } as const, false)
 
@@ -104,11 +133,60 @@ const foldButton = (
 )
 
 export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await $.command.register({
+      name: 'chat-view',
+      description: 'Switch the transcript between the chat and TUI views (chat, tui, status)',
+    })
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('command.run', { command: 'chat-view' }, async ($, e) => {
+    const args = e.args.trim().toLowerCase()
+    const view = await viewOf($)
+
+    if (args === 'status') return { text: `${view} view` }
+    if (args !== '' && args !== 'chat' && args !== 'tui') return { text: 'use /chat-view [chat|tui|status]' }
+
+    const chosen = args === '' ? other(view) : args
+    await choose($, chosen)
+
+    return { text: `${chosen} view` }
+  })
+
+  on('ui.render', { component: 'CommandOutput', props: { command: 'chat-view' } }, ($, e, next) => {
+    if (e.props.isErrored || !SWITCHES.has(e.props.args.trim().toLowerCase())) return next(e)
+    const { Box } = $.ui.resolve(e)
+
+    return <Box display="none" />
+  })
+
+  // Always drawn on the terminal, the one surface with a chat view, so a click
+  // can switch it on. Goes after what `next(e)` drew: the engine's modes and
+  // other plugins' labels (zen's, speak's) share this footer.
+  on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
+    if (e.surface !== 'terminal') return next(e)
+    const view = await viewOf($)
+    const { Box, Text, Button } = $.ui.resolve(e)
+    const below = await next(e)
+
+    return (
+      <Box flexDirection="row">
+        {isBlank(below) ? null : below}
+        {isBlank(below) ? null : <Text dimColor> · </Text>}
+        <Button key="chat-view" plain dimColor onPress={() => choose($, other(view))}>
+          {view}
+        </Button>
+      </Box>
+    )
+  })
+
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
     const { origin, isExpanded } = e.props
     const text = e.props.text.replace(PASTED, '$2').replace(OUTER_BLANK_LINES, '')
     const isPersons = origin.kind === 'composer' || origin.kind === 'bridge'
-    if (e.surface !== 'terminal' || !isPersons || text === '') return next(e)
+    if (e.surface !== 'terminal' || !isPersons || text === '' || (await viewOf($)) === 'tui') return next(e)
     const elements = $.ui.resolve(e)
     const { Box, Text } = elements
     // The bubble hugs its text, up to three quarters of the row.
@@ -172,6 +250,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     const reply = await next(e)
+    if ((await viewOf($)) === 'tui') return reply
     // Another plugin may hide a reply (zen does); it then gets no button.
     const isHidden = reply.type === 'Box' && reply.props?.display === 'none'
     if (e.surface !== 'terminal' || e.props.isSummary || isHidden || e.props.text.trim() === '') return reply
@@ -192,7 +271,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'CodeBlock' }, async ($, e, next) => {
     const { source, language, isClosed } = e.props
-    if (e.surface !== 'terminal' || !isClosed || source.trim() === '') return next(e)
+    if (e.surface !== 'terminal' || !isClosed || source.trim() === '' || (await viewOf($)) === 'tui') return next(e)
     const elements = $.ui.resolve(e)
     const { Box, Code, Text } = elements
     const columns = e.viewport?.columns ?? 80

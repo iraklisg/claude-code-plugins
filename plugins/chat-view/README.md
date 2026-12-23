@@ -4,6 +4,20 @@
 
 **A chat-app transcript: your prompts as bubbles on the right, code in cards, and copy icons on prompts, replies and code.**
 
+## Switch views
+
+The view is `tui`, Claude Code's own look, until you switch it. Click the dim `tui` label in the prompt footer to change it to `chat`, and again to change it back, or use the command:
+
+| Command | Effect |
+|---|---|
+| `/chat-view` | switch to the other view |
+| `/chat-view chat` / `/chat-view tui` | set the view |
+| `/chat-view status` | show the setting |
+
+A switch redraws the whole transcript, and the setting persists across sessions.
+
+## The chat view
+
 Like a chat app: your prompts sit on the right, Claude's replies on the left. A bubble is as wide as its text, up to three quarters of the transcript. Fenced code blocks are drawn in a rounded card that names their language.
 
 **Copy icons** show when the pointer is over a prompt, a reply or a code card:
