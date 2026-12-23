@@ -18,6 +18,7 @@ function engine(on: On) {
 }
 
 test('the icon copies the whole prompt, past what the card draws', async ($, on) => {
+  mock.clock(on)
   mock.store(on, { view: 'chat' })
   engine(on)
   const copied: string[] = []
@@ -38,11 +39,12 @@ test('the icon copies the whole prompt, past what the card draws', async ($, on)
   await ui.press({ key: 'copy' })
 
   expect(copied).toEqual([text])
-  expect(toasts).toEqual(['Prompt copied'])
+  expect(toasts).toEqual([])
   await ui.unmount()
 })
 
 test("a paste is drawn and copied without Claude Code's tags", async ($, on) => {
+  mock.clock(on)
   mock.store(on, { view: 'chat' })
   engine(on)
   const copied: string[] = []
@@ -70,6 +72,28 @@ test('a prompt that is only a paste starts at its first line, indent kept', asyn
   await ui.unmount()
 })
 
+test('a copy shows a tick for a moment, and a second copy starts it over', async ($, on) => {
+  mock.store(on, { view: 'chat' })
+  const clock = mock.clock(on, { now: 1_000 })
+  engine(on)
+  clipboard(on)
+  for (const mount of [{ ...row('hello'), surface: 'terminal' } as const, reply('hi'), code('x = 1')]) {
+    const ui = await $.ui.mount(mount)
+    const icon = async () => (await ui.find({ key: 'copy' }))?.text?.trim()
+    expect(await icon()).toBe('\uf0c5')
+
+    await ui.press({ key: 'copy' })
+    expect(await icon()).toBe('\uf00c')
+    await clock.advance(1_500)
+    await ui.press({ key: 'copy' })
+    await clock.advance(1_500)
+    expect(await icon()).toBe('\uf00c')
+    await clock.advance(500)
+    expect(await icon()).toBe('\uf0c5')
+    await ui.unmount()
+  }
+})
+
 test('a copy that fails says so', async ($, on) => {
   mock.store(on, { view: 'chat' })
   engine(on)
@@ -84,6 +108,7 @@ test('a copy that fails says so', async ($, on) => {
   await ui.press({ key: 'copy' })
 
   expect(toasts).toEqual(['Could not copy the prompt'])
+  expect((await ui.find({ key: 'copy' }))?.text?.trim()).toBe('\uf0c5')
   await ui.unmount()
 })
 
@@ -141,6 +166,7 @@ const code = (source: string, isClosed = true) =>
   }) as const
 
 test('a reply keeps its drawing and copies as markdown', async ($, on) => {
+  mock.clock(on)
   mock.store(on, { view: 'chat' })
   engine(on)
   const { copied, toasts } = clipboard(on)
@@ -148,7 +174,7 @@ test('a reply keeps its drawing and copies as markdown', async ($, on) => {
   expect((await ui.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
   await ui.press({ key: 'copy' })
   expect(copied).toEqual(['**Hi** there'])
-  expect(toasts).toEqual(['Reply copied'])
+  expect(toasts).toEqual([])
   await ui.unmount()
 })
 
@@ -166,6 +192,7 @@ test('a summary, and a reply another plugin hides, get no button', async ($, on)
 })
 
 test('a closed code block is a card that copies its source', async ($, on) => {
+  mock.clock(on)
   mock.store(on, { view: 'chat' })
   engine(on)
   const { copied, toasts } = clipboard(on)
@@ -173,7 +200,7 @@ test('a closed code block is a card that copies its source', async ($, on) => {
   const ui = await $.ui.mount(code(source))
   await ui.press({ key: 'copy' })
   expect(copied).toEqual([source])
-  expect(toasts).toEqual(['Code copied'])
+  expect(toasts).toEqual([])
   await ui.unmount()
 })
 
@@ -186,6 +213,7 @@ test("an open code block keeps the engine's streaming", async ($, on) => {
 })
 
 test('a long prompt folds, opens and folds again, and always copies whole', async ($, on) => {
+  mock.clock(on)
   mock.store(on, { view: 'chat' })
   engine(on)
   const { copied } = clipboard(on)
@@ -213,6 +241,7 @@ test('a short prompt and the expanded transcript do not fold', async ($, on) => 
 })
 
 test('a long code block folds to its first lines and copies whole', async ($, on) => {
+  mock.clock(on)
   mock.store(on, { view: 'chat' })
   engine(on)
   const { copied } = clipboard(on)

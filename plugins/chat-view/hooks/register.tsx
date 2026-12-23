@@ -32,8 +32,14 @@ const isBlank = (node: unknown): boolean => {
 
 const isOpen = atom({ plugin: 'chat-view', key: 'isOpen' } as const, false)
 
-// The spaces are part of the button: they make it five cells wide to click.
-const COPY = '  \uf0c5  '
+// When a row was last copied, 0 once its tick has gone.
+const copiedAt = atom({ plugin: 'chat-view', key: 'copiedAt' } as const, 0)
+const TICK_MS = 2000
+
+// The spaces are part of the button, which adds one more at the left: four cells
+// wide to click. The last one is room for the icon, wider than its cell in many fonts.
+const COPY = ' \uf0c5 '
+const COPIED = ' \uf00c '
 
 // Drawing a huge paste in full slows the transcript. ctrl+o still shows all of
 // it, and the copy always takes the whole prompt.
@@ -101,21 +107,49 @@ const shield = (
     </Box>
   )
 
-// Hidden until the pointer is over the nearest keyed Box.
-const copyButton = ($: EngineInterface, { Box, Button }: Terminal, text: string, what: 'prompt' | 'reply' | 'code') => (
-  <Box display="none" hover={{ display: 'flex' }}>
-    <Button
-      key="copy"
-      label={COPY}
-      plain
-      onPress={async press => {
-        const { isCopied } = await $.ui.copy({ text, surface: press.surface })
-        const name = `${what[0]?.toUpperCase()}${what.slice(1)}`
-        $.ui.toast(isCopied ? `${name} copied` : `Could not copy the ${what}`)
-      }}
-    />
-  </Box>
-)
+// Hidden until the pointer is over the nearest keyed Box. A copy turns it into a
+// tick, which stays in view for a moment wherever the pointer goes.
+const copyButton = async (
+  $: EngineInterface,
+  { Box, Button, Text }: Terminal,
+  { requestId, text, what }: { requestId: string; text: string; what: 'prompt' | 'reply' | 'code' },
+) => {
+  const copied = memberOf(copiedAt, { requestId })
+  const isCopied = (await read($, copied)) !== 0
+
+  // The terminal inverts a hovered button. One that holds a Box gets a bar in an
+  // extra column at its left instead, and the space painted last covers that.
+  return (
+    <Box {...(isCopied ? {} : { display: 'none', hover: { display: 'flex' } })}>
+      <Box key="copy-icon">
+        <Button
+          key="copy"
+          plain
+          onPress={async press => {
+            const result = await $.ui.copy({ text, surface: press.surface })
+            if (!result.isCopied) {
+              $.ui.toast(`Could not copy the ${what}`)
+              return
+            }
+            const now = await $.clock.now()
+            await update($, copied, () => now)
+            // A later copy of the same row keeps its own full moment.
+            $.clock.after(TICK_MS, () => update($, copied, at => (at === now ? 0 : at)))
+          }}
+        >
+          <Box>
+            <Text color="subtle" hover={{ color: 'text' }}>
+              {isCopied ? COPIED : COPY}
+            </Text>
+          </Box>
+        </Button>
+        <Box position="absolute" left={0} top={0} width={1}>
+          <Text> </Text>
+        </Box>
+      </Box>
+    </Box>
+  )
+}
 
 const foldButton = (
   $: EngineInterface,
@@ -215,7 +249,7 @@ export const register: Register = on => {
         <Box flexGrow={1} flexShrink={0} minWidth={inset}>
           {unselectable(columns)}
           <Box position="absolute" top={0} right={0}>
-            {copyButton($, elements, text, 'prompt')}
+            {await copyButton($, elements, { requestId: e.requestId, text, what: 'prompt' })}
           </Box>
         </Box>
         {/* Reversed so the text is painted last: painting over a row after it makes a
@@ -263,7 +297,7 @@ export const register: Register = on => {
         {reply}
         <Box flexDirection="row" width="100%" height={1}>
           {shield(elements, { rows: 1, cells: columns, columns })}
-          {copyButton($, elements, e.props.text, 'reply')}
+          {await copyButton($, elements, { requestId: e.requestId, text: e.props.text, what: 'reply' })}
         </Box>
       </Box>
     )
@@ -307,7 +341,7 @@ export const register: Register = on => {
           </Box>
         )}
         <Box position="absolute" right={2} top={0}>
-          {copyButton($, elements, source, 'code')}
+          {await copyButton($, elements, { requestId: e.requestId, text: source, what: 'code' })}
         </Box>
       </Box>
     )
