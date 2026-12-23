@@ -174,3 +174,42 @@ test("an open code block keeps the engine's streaming", async ($, on) => {
   expect((await ui.find({ type: 'Text' }))?.text).toBe('engine')
   await ui.unmount()
 })
+
+test('a long prompt folds, opens and folds again, and always copies whole', async ($, on) => {
+  engine(on)
+  const { copied } = clipboard(on)
+  const text = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n')
+  const ui = await $.ui.mount({ ...row(text), surface: 'terminal' })
+  expect((await ui.find({ key: 'fold' }))?.text).toBe('Show more (30 lines)')
+  await ui.press({ key: 'copy' })
+  await ui.press({ key: 'fold' })
+  expect((await ui.find({ key: 'fold' }))?.text).toBe('Show less')
+  await ui.press({ key: 'fold' })
+  expect((await ui.find({ key: 'fold' }))?.text).toBe('Show more (30 lines)')
+  expect(copied).toEqual([text])
+  await ui.unmount()
+})
+
+test('a short prompt and the expanded transcript do not fold', async ($, on) => {
+  engine(on)
+  const long = 'line\n'.repeat(30)
+  for (const mount of [row('hello'), row(long, 'composer', true)]) {
+    const ui = await $.ui.mount({ ...mount, surface: 'terminal' })
+    expect(await ui.find({ key: 'fold' })).toBeUndefined()
+    await ui.unmount()
+  }
+})
+
+test('a long code block folds to its first lines and copies whole', async ($, on) => {
+  engine(on)
+  const { copied } = clipboard(on)
+  const source = Array.from({ length: 60 }, (_, i) => `x = ${i + 1}`).join('\n')
+  const ui = await $.ui.mount(code(source))
+  expect((await ui.find({ type: 'Text', text: /python/ }))?.text).toBe(' python ')
+  expect((await ui.find({ key: 'fold' }))?.text).toBe('Show more (60 lines)')
+  await ui.press({ key: 'copy' })
+  await ui.press({ key: 'fold' })
+  expect((await ui.find({ key: 'fold' }))?.text).toBe('Show less')
+  expect(copied).toEqual([source])
+  await ui.unmount()
+})

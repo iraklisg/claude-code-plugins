@@ -4,13 +4,21 @@
 
 **A chat-app transcript: your prompts as bubbles on the right, code in cards, and copy icons on prompts, replies and code.**
 
-Like a chat app: your prompts sit on the right, Claude's replies on the left. A bubble is as wide as its text, up to three quarters of the transcript. Click the copy icon in its top right corner to copy the prompt as you sent it, without the line breaks that wrapping adds on screen.
+Like a chat app: your prompts sit on the right, Claude's replies on the left. A bubble is as wide as its text, up to three quarters of the transcript. Fenced code blocks are drawn in a rounded card that names their language.
 
-Claude's replies get a copy icon under their last line, which copies the reply as Markdown. Text Claude writes between tool calls is a reply of its own, so it gets one too. Fenced code blocks are drawn in a rounded card, with an icon that copies the code alone. A block in a list or a quote keeps its usual look, and one still being written turns into a card when it is complete.
+**Copy icons** show when the pointer is over a prompt, a reply or a code card:
+
+- A prompt's sits at the left of its bubble and copies the prompt as you sent it, without the line breaks that wrapping adds on screen
+- A reply's sits under its last line and copies the reply as Markdown. Text Claude writes between tool calls is a reply of its own, so it has one too
+- A code card's sits on its top border and copies the code alone
+
+**Long content folds.** A prompt over 15 rows shows its first 10, and a code block over 40 lines its first 25, with a "Show more" button. The copy icons always copy everything.
+
+A code block in a list or a quote keeps its usual look, and one still being written turns into a card when it is complete.
 
 Selecting with the mouse highlights and copies the text alone, not the space around it. Very long prompts are the exception: there the highlight fills whole rows. This relies on how Claude Code treats line-number gutters, so an update could bring the whole-row highlight back.
 
-The background is your theme's `userMessageBackground`, so change it there. Prompts over 10,000 characters are cut in the bubble; ctrl+o shows them whole, and the icon always copies all of it.
+The background is your theme's `userMessageBackground`, so change it there. An opened prompt is still cut at 10,000 characters; ctrl+o shows it whole.
 
 ## Install
 
@@ -32,7 +40,7 @@ Update with `claude plugin update chat-view@iraklisg`. Turn it off with `/plugin
 ## Requirements and limits
 
 - The terminal only: other surfaces keep their own look
-- Clicking needs Claude Code's fullscreen layout (`CLAUDE_CODE_NO_FLICKER=1`) and a terminal that passes mouse clicks through
+- Hovering and clicking need Claude Code's fullscreen layout (`CLAUDE_CODE_NO_FLICKER=1`) and a terminal that passes mouse movement and clicks through
 - A [Nerd Font](https://www.nerdfonts.com/) for the icon and the round ends, and a terminal that draws the "Symbols for Legacy Computing" characters for the corners of longer prompts (Ghostty, kitty, WezTerm and foot do)
 - An image in a prompt is copied as its `[Image #1]` placeholder
 - Requires a Claude Code build with mod support (written against 2.1.357)
