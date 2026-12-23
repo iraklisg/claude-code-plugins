@@ -1,6 +1,6 @@
 {
   "name": "chat-view",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A chat-app transcript: your prompts as bubbles on the right, code in cards, and copy icons on prompts, replies and code",
   "author": {
     "name": "Iraklis Georgas"

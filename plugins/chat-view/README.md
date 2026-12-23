@@ -18,7 +18,7 @@ A switch redraws the whole transcript, and the setting persists across sessions.
 
 ## The chat view
 
-Like a chat app: your prompts sit on the right, Claude's replies on the left. A bubble is as wide as its text, up to three quarters of the transcript. Fenced code blocks are drawn in a lightly filled, rounded card that names their language.
+Like a chat app: your prompts sit on the right, Claude's replies on the left. A bubble is as wide as its text, up to three quarters of the transcript. Fenced code blocks are drawn in a lightly filled card that names their language.
 
 **Copy icons** show when the pointer is over a prompt, a reply or a code card:
 
@@ -57,7 +57,7 @@ Update with `claude plugin update chat-view@iraklisg`. Turn it off with `/plugin
 
 - The terminal only: other surfaces keep their own look
 - Hovering and clicking need Claude Code's fullscreen layout (`CLAUDE_CODE_NO_FLICKER=1`) and a terminal that passes mouse movement and clicks through
-- A [Nerd Font](https://www.nerdfonts.com/) for the icon and the round ends, and a terminal that draws the "Symbols for Legacy Computing" characters for the corners of longer prompts (Ghostty, kitty, WezTerm and foot do)
+- A [Nerd Font](https://www.nerdfonts.com/) for the icons
 - An image in a prompt is copied as its `[Image #1]` placeholder
 - Requires a Claude Code build with mod support (written against 2.1.357)
 
