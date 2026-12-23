@@ -18,13 +18,15 @@ A switch redraws the whole transcript, and the setting persists across sessions.
 
 ## The chat view
 
-Like a chat app: your prompts sit on the right, Claude's replies on the left. A bubble is as wide as its text, up to three quarters of the transcript. Fenced code blocks are drawn in a rounded card that names their language.
+Like a chat app: your prompts sit on the right, Claude's replies on the left. A bubble is as wide as its text, up to three quarters of the transcript. Fenced code blocks are drawn in a lightly filled, rounded card that names their language.
 
 **Copy icons** show when the pointer is over a prompt, a reply or a code card:
 
 - A prompt's sits at the left of its bubble and copies the prompt as you sent it, without the line breaks that wrapping adds on screen
 - A reply's sits under its last line and copies the reply as Markdown. Text Claude writes between tool calls is a reply of its own, so it has one too
-- A code card's sits on its top border and copies the code alone
+- A code card's sits in its top right corner and copies the code alone
+
+After a click the icon turns into a tick for two seconds. A notification shows only if the copy failed.
 
 **Long content folds.** A prompt over 15 rows shows its first 10, and a code block over 40 lines its first 25, with a "Show more" button. The copy icons always copy everything.
 
@@ -32,7 +34,7 @@ A code block in a list or a quote keeps its usual look, and one still being writ
 
 Selecting with the mouse highlights and copies the text alone, not the space around it. Very long prompts are the exception: there the highlight fills whole rows. This relies on how Claude Code treats line-number gutters, so an update could bring the whole-row highlight back.
 
-The background is your theme's `userMessageBackground`, so change it there. An opened prompt is still cut at 10,000 characters; ctrl+o shows it whole.
+A bubble's background is your theme's `userMessageBackground` and a code card's is `bashMessageBackgroundColor`, so change them there. An opened prompt is still cut at 10,000 characters; ctrl+o shows it whole.
 
 ## Install
 
