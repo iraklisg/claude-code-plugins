@@ -7,6 +7,7 @@ Claude Code plugins by Iraklis Georgas, published as the `iraklisg` marketplace.
 | [zen](plugins/zen) | ![zen version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Firaklisg%2Fclaude-code-plugins%2Fmain%2Fplugins%2Fzen%2F.claude-plugin%2Fplugin.json&query=%24.version&label=) | Focused transcript: hides tool noise and diffs, keeps the answer, failures, progress and test results |
 | [speak](plugins/speak) | ![speak version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Firaklisg%2Fclaude-code-plugins%2Fmain%2Fplugins%2Fspeak%2F.claude-plugin%2Fplugin.json&query=%24.version&label=) | Pick how Claude writes chat replies: pragmatic ASD-STE100 (clear, simple English), caveman (as short as possible), or off. Replaces `ste` |
 | [devtools-lens](plugins/devtools-lens) | ![devtools-lens version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Firaklisg%2Fclaude-code-plugins%2Fmain%2Fplugins%2Fdevtools-lens%2F.claude-plugin%2Fplugin.json&query=%24.version&label=) | A lens on the headless chrome-devtools MCP browser: the pages it visited since your last prompt, above the prompt |
+| [chat-view](plugins/chat-view) | ![chat-view version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Firaklisg%2Fclaude-code-plugins%2Fmain%2Fplugins%2Fchat-view%2F.claude-plugin%2Fplugin.json&query=%24.version&label=) | A chat-app transcript: your prompts as bubbles on the right, code in cards, and copy icons on prompts, replies and code |
 
 ## Install
 
@@ -25,6 +26,7 @@ claude plugin marketplace add iraklisg/claude-code-plugins
 claude plugin install zen@iraklisg
 claude plugin install speak@iraklisg
 claude plugin install devtools-lens@iraklisg
+claude plugin install chat-view@iraklisg
 ```
 
 Each plugin has its own version, and an update reaches you when that plugin's version changes. To get updates, turn on auto-update for `iraklisg` under Marketplaces in `/plugin`, or run `claude plugin update <plugin>@iraklisg`.

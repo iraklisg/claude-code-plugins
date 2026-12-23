@@ -1,0 +1,11 @@
+{
+  "name": "chat-view",
+  "version": "0.1.0",
+  "description": "A chat-app transcript: your prompts as bubbles on the right, code in cards, and copy icons on prompts, replies and code",
+  "author": {
+    "name": "Iraklis Georgas"
+  },
+  "homepage": "https://github.com/iraklisg/claude-code-plugins/tree/main/plugins/chat-view",
+  "repository": "https://github.com/iraklisg/claude-code-plugins",
+  "license": "MIT"
+}

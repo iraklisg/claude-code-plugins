@@ -19,6 +19,11 @@
       "name": "devtools-lens",
       "source": "./plugins/devtools-lens",
       "description": "A lens on the headless chrome-devtools MCP browser: the pages it visited since your last prompt, above the prompt"
+    },
+    {
+      "name": "chat-view",
+      "source": "./plugins/chat-view",
+      "description": "A chat-app transcript: your prompts as bubbles on the right, code in cards, and copy icons on prompts, replies and code"
     }
   ]
 }

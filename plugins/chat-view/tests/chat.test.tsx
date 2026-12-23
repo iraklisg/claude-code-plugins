@@ -1,0 +1,176 @@
+import type { On } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+
+const row = (text: string, kind: 'composer' | 'task-notification' = 'composer', isExpanded = false) =>
+  ({
+    plugin: 'chat-view',
+    component: 'UserMessage',
+    requestId: 'message-1',
+    props: { text, origin: { kind }, isExpanded },
+  }) as const
+
+// Stands in for the engine's own drawing of the row.
+function engine(on: On) {
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+}
+
+test('the icon copies the whole prompt, past what the card draws', async ($, on) => {
+  engine(on)
+  const copied: string[] = []
+  const toasts: string[] = []
+  on('ui.copy', (_, e) => {
+    copied.push(e.text)
+    return { value: { isCopied: true } }
+  })
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  const text = `first line\n${'x'.repeat(20_000)}\nlast line`
+
+  const ui = await $.ui.mount({ ...row(text), surface: 'terminal' })
+  const drawn = await ui.find({ type: 'Text', text: /first line/ })
+  expect(drawn?.text).not.toContain('last line')
+  await ui.press({ key: 'copy' })
+
+  expect(copied).toEqual([text])
+  expect(toasts).toEqual(['Prompt copied'])
+  await ui.unmount()
+})
+
+test("a paste is drawn and copied without Claude Code's tags", async ($, on) => {
+  engine(on)
+  const copied: string[] = []
+  on('ui.copy', (_, e) => {
+    copied.push(e.text)
+    return { value: { isCopied: true } }
+  })
+  on('ui.toast', () => ({ value: undefined }))
+  const text = 'Look:\n<pasted_content id="97c4">\n  one\n  two\n</pasted_content id="97c4">\nthanks'
+
+  const ui = await $.ui.mount({ ...row(text), surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /Look/ }))?.text).toBe('Look:\n  one\n  two\nthanks')
+  await ui.press({ key: 'copy' })
+
+  expect(copied).toEqual(['Look:\n  one\n  two\nthanks'])
+  await ui.unmount()
+})
+
+test('a prompt that is only a paste starts at its first line, indent kept', async ($, on) => {
+  engine(on)
+  const text = '\n\n<pasted_content id="97c4">\n  one\n  two\n</pasted_content id="97c4">\n'
+  const ui = await $.ui.mount({ ...row(text), surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /one/ }))?.text).toBe('  one\n  two')
+  await ui.unmount()
+})
+
+test('a copy that fails says so', async ($, on) => {
+  engine(on)
+  const toasts: string[] = []
+  on('ui.copy', () => ({ value: { isCopied: false, reason: 'no-clipboard' } }))
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+
+  const ui = await $.ui.mount({ ...row('hello'), surface: 'terminal' })
+  await ui.press({ key: 'copy' })
+
+  expect(toasts).toEqual(['Could not copy the prompt'])
+  await ui.unmount()
+})
+
+test('the expanded transcript draws a long prompt whole', async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({ ...row(`${'x'.repeat(20_000)} end`, 'composer', true), surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /end$/ }))?.text).toContain('end')
+  await ui.unmount()
+})
+
+test("other senders' rows and other surfaces keep the engine's drawing", async ($, on) => {
+  engine(on)
+  for (const mount of [
+    { ...row('done', 'task-notification'), surface: 'terminal' },
+    { ...row('hello'), surface: 'desktop' },
+  ] as const) {
+    const ui = await $.ui.mount(mount)
+    expect((await ui.find({ type: 'Text' }))?.text).toBe('engine')
+    await ui.unmount()
+  }
+})
+
+function clipboard(on: On) {
+  const copied: string[] = []
+  const toasts: string[] = []
+  on('ui.copy', (_, e) => {
+    copied.push(e.text)
+    return { value: { isCopied: true } }
+  })
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  return { copied, toasts }
+}
+
+const reply = (text: string, more: { isSummary?: true } = {}) =>
+  ({
+    plugin: 'chat-view',
+    component: 'AssistantMessage',
+    requestId: 'message-2',
+    props: { text, isFirstOfReply: true, ...more },
+    surface: 'terminal',
+  }) as const
+
+const code = (source: string, isClosed = true) =>
+  ({
+    plugin: 'chat-view',
+    component: 'CodeBlock',
+    requestId: 'code-1',
+    props: { language: 'python', source, isClosed },
+    surface: 'terminal',
+  }) as const
+
+test('a reply keeps its drawing and copies as markdown', async ($, on) => {
+  engine(on)
+  const { copied, toasts } = clipboard(on)
+  const ui = await $.ui.mount(reply('**Hi** there'))
+  expect((await ui.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
+  await ui.press({ key: 'copy' })
+  expect(copied).toEqual(['**Hi** there'])
+  expect(toasts).toEqual(['Reply copied'])
+  await ui.unmount()
+})
+
+test('a summary, and a reply another plugin hides, get no button', async ($, on) => {
+  on('ui.render', ($, e) => {
+    const { Box } = $.ui.resolve(e)
+    return <Box display="none" />
+  })
+  for (const mount of [reply('hidden'), reply('summary', { isSummary: true })]) {
+    const ui = await $.ui.mount(mount)
+    expect(await ui.find({ type: 'Button' })).toBeUndefined()
+    await ui.unmount()
+  }
+})
+
+test('a closed code block is a card that copies its source', async ($, on) => {
+  engine(on)
+  const { copied, toasts } = clipboard(on)
+  const source = 'def f():\n    return 1'
+  const ui = await $.ui.mount(code(source))
+  await ui.press({ key: 'copy' })
+  expect(copied).toEqual([source])
+  expect(toasts).toEqual(['Code copied'])
+  await ui.unmount()
+})
+
+test("an open code block keeps the engine's streaming", async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount(code('', false))
+  expect((await ui.find({ type: 'Text' }))?.text).toBe('engine')
+  await ui.unmount()
+})
