@@ -385,8 +385,6 @@ export const register: Register = on => {
     const running = await read($, agents)
     if (!e.props.isWorking && running.length === 0) return next(e)
     const line = e.props.isWorking ? bandLine(await read($, band), running) : agentsLine(running)
-    // Other plugins draw in this band too (devtools-lens lists pages): keep what
-    // they drew above, and the progress line last, beside the prompt.
     const below = await next(e)
     const { Box, Text } = $.ui.resolve(e)
 
@@ -397,4 +395,14 @@ export const register: Register = on => {
       </Box>
     )
   })
+
+  // Each plugin has a row of its own in the band (devtools-lens lists pages),
+  // stacked in the plugins' order: put the progress line last, beside the prompt.
+  on('ui.render', { component: 'AbovePromptList' }, async ($, e, next) => {
+    const { rows } = e.props
+    const own = rows.filter(row => row.plugin === 'zen')
+    if (own.length === 0 || !(await viewOn($))) return next(e)
+
+    return next({ ...e, props: { ...e.props, rows: [...rows.filter(row => row.plugin !== 'zen'), ...own] } })
+  }).catch(($, e, next) => next(e))
 }
