@@ -247,7 +247,7 @@ test('a long code block folds to its first lines and copies whole', async ($, on
   const { copied } = clipboard(on)
   const source = Array.from({ length: 60 }, (_, i) => `x = ${i + 1}`).join('\n')
   const ui = await $.ui.mount(code(source))
-  expect((await ui.find({ type: 'Text', text: /python/ }))?.text).toBe(' python ')
+  expect((await ui.find({ type: 'Text', text: /python/ }))?.text).toBe('python')
   expect((await ui.find({ key: 'fold' }))?.text).toBe('Show more (60 lines)')
   await ui.press({ key: 'copy' })
   await ui.press({ key: 'fold' })

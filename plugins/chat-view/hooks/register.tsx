@@ -49,14 +49,20 @@ const MAX_DRAWN = 10_000
 const PASTED = /<pasted_content id="([^"]+)">\n?([\s\S]*?)\n?<\/pasted_content id="\1">/g
 const OUTER_BLANK_LINES = /^(?:[ \t]*\n)+|\s+$/g
 
-// A terminal cannot round a filled box, so the bubble's outer columns are drawn
+// A terminal cannot round a filled box, so the outer columns of one are drawn
 // as glyphs: half circles for one row, blocks with a cut corner for more.
 const PILL = { left: ['\ue0b6'], right: ['\ue0b4'] } as const
 const BLOCK = { left: ['\u{1fb42}', '\u{1fb53}'], right: ['\u{1fb4d}', '\u{1fb5e}'] } as const
 const FILL = 'userMessageBackground'
 
+// The lightest fill Claude Code's themes have, there in light and dark ones alike.
+const CODE_FILL = 'bashMessageBackgroundColor'
+
 // Cells around the text: a space and a cap at each side.
 const CHROME = 4
+
+// Cells around the code: the reply's indent, and a cap and a space at each side.
+const CODE_CHROME = 6
 
 // Past the limit, a prompt or a code block is folded to its first rows. The gap
 // keeps a fold from hiding only a line or two.
@@ -81,29 +87,64 @@ const wrappedRows = (text: string, cells: number) =>
 
 type Terminal = Elements['terminal']
 
-// A generous count of the rows a text takes, wide letters and wrapping included.
-const rowsOf = (text: string, columns: number) =>
-  text.split('\n').reduce((sum, line) => sum + 1 + Math.ceil((line.length * 4) / columns), 0)
+// One outer column of a filled box, as tall as the box.
+const cap = ({ Box, Text }: Terminal, [top, bottom]: readonly [string, string?], fill: string) => (
+  <Box flexDirection="column" flexShrink={0} width={1}>
+    <Text color={fill}>{top}</Text>
+    {bottom !== undefined && <Box flexGrow={1} backgroundColor={fill} />}
+    {bottom !== undefined && <Text color={fill}>{bottom}</Text>}
+  </Box>
+)
+
+// The rows a Text takes at `cells` wide, broken between words.
+const wordWrappedRows = (text: string, cells: number) =>
+  text.split('\n').reduce((sum, line) => {
+    let rows = 1
+    let used = 0
+    for (const word of line.split(' ')) {
+      const length = cellsOf(word)
+      const start = used === 0 ? 0 : used + 1
+      if (start + length <= cells) {
+        used = start + length
+        continue
+      }
+      if (used > 0) rows += 1
+      rows += Math.max(0, Math.ceil(length / cells) - 1)
+      used = length % cells || cells
+    }
+    return sum + rows
+  }, 0)
 
 // A mouse selection paints whole rows, and nothing in the mod API opts a cell
 // out. A Code's line-number gutter is left out, so one lies under each part that
-// is not the text, with spaces painted over its numbers. It fills its parent Box.
+// is not the text, with spaces painted over its numbers.
+//
+// Negative margins cancel their size, so they move nothing, and the parent, a row,
+// has to clip them. `position: "absolute"` would not do: the terminal moves an
+// absolute Box that starts above the window down to its first row, so the shield of
+// a card scrolled partly out of view would lie over the rows below and take their
+// pointer.
 const shield = (
   { Box, Code, Text }: Terminal,
   { rows, cells, columns, fill }: { rows: number; cells: number; columns: number; fill?: string },
 ) =>
   rows * columns <= MAX_BLANKS && (
-    <Box position="absolute" left={0} right={0} top={0} bottom={0} overflow="hidden">
-      <Box position="absolute" left={0} top={0} flexDirection="row">
+    <Box
+      flexDirection="column"
+      flexShrink={0}
+      width={cells}
+      height={rows}
+      marginRight={-cells}
+      marginBottom={-rows}
+    >
+      <Box flexDirection="row" flexShrink={0} height={rows} marginBottom={-rows}>
         {Array.from({ length: Math.ceil(cells / GUTTER_CELLS) }, () => (
           <Box flexShrink={0} width={GUTTER_CELLS}>
-            <Code source={'\n'.repeat(rows)} startLine={GUTTER_LINE} />
+            <Code source={Array.from({ length: rows }, () => ' ').join('\n')} startLine={GUTTER_LINE} />
           </Box>
         ))}
       </Box>
-      <Box position="absolute" left={0} top={0} width={cells}>
-        <Text backgroundColor={fill}>{Array.from({ length: rows }, () => ' '.repeat(cells)).join('\n')}</Text>
-      </Box>
+      <Text backgroundColor={fill}>{Array.from({ length: rows }, () => ' '.repeat(cells)).join('\n')}</Text>
     </Box>
   )
 
@@ -233,20 +274,13 @@ export const register: Register = on => {
     const drawn = isExpanded || text.length <= MAX_DRAWN ? text : `${text.slice(0, MAX_DRAWN)}…`
 
     const caps = !drawn.includes('\n') && cellsOf(drawn) <= width ? PILL : BLOCK
-    const cap = ([top, bottom]: readonly [string, string?]) => (
-      <Box flexDirection="column" flexShrink={0} width={1}>
-        <Text color={FILL}>{top}</Text>
-        {bottom !== undefined && <Box flexGrow={1} backgroundColor={FILL} />}
-        {bottom !== undefined && <Text color={FILL}>{bottom}</Text>}
-      </Box>
-    )
 
-    const rows = isFolded ? PROMPT_FOLD.shown + 1 : rowsOf(drawn, columns) + 1
+    const rows = (isFolded ? PROMPT_FOLD.shown : wordWrappedRows(drawn, width)) + (isLong ? 1 : 0)
     const unselectable = (cells: number, fill?: string) => shield(elements, { rows, cells, columns, fill })
 
     return (
       <Box key="prompt" flexDirection="row" width="100%" marginTop={1}>
-        <Box flexGrow={1} flexShrink={0} minWidth={inset}>
+        <Box flexGrow={1} flexShrink={0} minWidth={inset} overflow="hidden">
           {unselectable(columns)}
           <Box position="absolute" top={0} right={0}>
             {await copyButton($, elements, { requestId: e.requestId, text, what: 'prompt' })}
@@ -256,20 +290,20 @@ export const register: Register = on => {
             selection forget which rows are one wrapped line. */}
         <Box flexDirection="row-reverse" flexShrink={1}>
           <Box flexDirection="row" flexShrink={0}>
-            <Box width={1} backgroundColor={FILL}>
+            <Box width={1} backgroundColor={FILL} overflow="hidden">
               {unselectable(1, FILL)}
             </Box>
-            <Box flexShrink={0}>
+            <Box flexShrink={0} overflow="hidden">
               {unselectable(1)}
-              {cap(caps.right)}
+              {cap(elements, caps.right, FILL)}
             </Box>
           </Box>
           <Box flexDirection="row" flexShrink={1}>
-            <Box flexShrink={0}>
+            <Box flexShrink={0} overflow="hidden">
               {unselectable(1)}
-              {cap(caps.left)}
+              {cap(elements, caps.left, FILL)}
             </Box>
-            <Box flexShrink={0} width={1} backgroundColor={FILL}>
+            <Box flexShrink={0} width={1} backgroundColor={FILL} overflow="hidden">
               {unselectable(1, FILL)}
             </Box>
             <Box flexDirection="column" flexShrink={1} backgroundColor={FILL}>
@@ -295,7 +329,7 @@ export const register: Register = on => {
     return (
       <Box key="reply" flexDirection="column">
         {reply}
-        <Box flexDirection="row" width="100%" height={1}>
+        <Box flexDirection="row" width="100%" height={1} overflow="hidden">
           {shield(elements, { rows: 1, cells: columns, columns })}
           {await copyButton($, elements, { requestId: e.requestId, text: e.props.text, what: 'reply' })}
         </Box>
@@ -314,35 +348,47 @@ export const register: Register = on => {
     const isLong = lines.length > CODE_FOLD.limit
     const isFolded = isLong && !(await read($, memberOf(isOpen, e)))
     const drawn = isFolded ? lines.slice(0, CODE_FOLD.shown).join('\n') : source
-    const rows = rowsOf(drawn, columns) + 1
+    const rows = wrappedRows(drawn, columns - CODE_CHROME) + (isLong ? 1 : 0)
 
-    // The shields lie under the border and the padding, the labels over the border.
+    const unselectable = (rows: number, cells: number, fill?: string) => shield(elements, { rows, cells, columns, fill })
+    const side = (glyphs: readonly [string, string]) => (
+      <Box flexShrink={0} width={1} overflow="hidden">
+        {unselectable(rows + 2, 1)}
+        {cap(elements, glyphs, CODE_FILL)}
+      </Box>
+    )
+    const padding = (
+      <Box flexShrink={0} width={1} overflow="hidden">
+        {unselectable(rows, 1, CODE_FILL)}
+      </Box>
+    )
+
     return (
-      <Box key="code" width="100%">
-        <Box position="absolute" left={0} right={0} top={0} height={1}>
-          {shield(elements, { rows: 1, cells: columns, columns })}
-        </Box>
-        <Box position="absolute" left={0} right={0} bottom={0} height={1}>
-          {shield(elements, { rows: 1, cells: columns, columns })}
-        </Box>
-        <Box position="absolute" left={0} top={0} bottom={0} width={2}>
-          {shield(elements, { rows: rows + 2, cells: 2, columns })}
-        </Box>
-        <Box position="absolute" right={0} top={0} bottom={0} width={2}>
-          {shield(elements, { rows: rows + 2, cells: 2, columns })}
-        </Box>
-        <Box flexDirection="column" width="100%" borderStyle="round" borderColor="subtle" paddingX={1}>
-          <Code source={drawn} {...(language === '' ? {} : { language })} />
-          {isLong && foldButton($, elements, { requestId: e.requestId, isFolded, lines: lines.length })}
-        </Box>
-        {language !== '' && (
-          <Box position="absolute" left={2} top={0}>
-            <Text dimColor>{` ${language} `}</Text>
+      <Box key="code" flexDirection="row" width="100%">
+        {side(BLOCK.left)}
+        <Box flexDirection="column" flexGrow={1} flexShrink={1} backgroundColor={CODE_FILL}>
+          <Box height={1} overflow="hidden">
+            {unselectable(1, columns, CODE_FILL)}
+            <Box marginLeft={1}>
+              <Text dimColor>{language}</Text>
+            </Box>
+            <Box position="absolute" right={0} top={0}>
+              {await copyButton($, elements, { requestId: e.requestId, text: source, what: 'code' })}
+            </Box>
           </Box>
-        )}
-        <Box position="absolute" right={2} top={0}>
-          {await copyButton($, elements, { requestId: e.requestId, text: source, what: 'code' })}
+          <Box flexDirection="row">
+            {padding}
+            <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+              <Code source={drawn} {...(language === '' ? {} : { language })} />
+              {isLong && foldButton($, elements, { requestId: e.requestId, isFolded, lines: lines.length })}
+            </Box>
+            {padding}
+          </Box>
+          <Box height={1} overflow="hidden">
+            {unselectable(1, columns, CODE_FILL)}
+          </Box>
         </Box>
+        {side(BLOCK.right)}
       </Box>
     )
   })
