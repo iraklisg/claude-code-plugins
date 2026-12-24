@@ -98,6 +98,10 @@ const CODE_FILL = 'bashMessageBackgroundColor'
 const PROMPT_PADDING = 2
 const CHROME = 2 * (1 + PROMPT_PADDING)
 
+// From this many columns prompts sit on the left, over the replies, as Telegram does
+// in a wide window: on the right they would be far from the text they belong to.
+const WIDE_COLUMNS = 160
+
 // Lines a reply up with the text of the tool and timer rows, past their markers.
 const REPLY_INDENT = 2
 
@@ -148,8 +152,8 @@ const filledBox = (
     </Box>
   )
   const edge = (char: string) => (
-    <Box flexShrink={0} height={1} overflow="hidden">
-      {shield(elements, { rows: 1, cells: columns, columns, color: fill, char })}
+    <Box flexDirection="row-reverse" flexShrink={0} height={1} overflow="hidden">
+      {shieldFromRight(elements, { rows: 1, columns, color: fill, char, isInBox: true })}
     </Box>
   )
 
@@ -189,7 +193,9 @@ const wordWrappedRows = (text: string, cells: number) =>
 
 // A mouse selection paints whole rows, and nothing in the mod API opts a cell
 // out. A Code's line-number gutter is left out, so one lies under each part that
-// is not the text, with spaces, or `char`, painted over its numbers.
+// is not the text, with spaces, or `char`, painted over its numbers. Each gutter has a
+// cover of its own: right after a resize the terminal lays the old drawing out at the
+// new width, and one cover for the whole row, cut at the window's edge, shows numbers.
 //
 // Negative margins cancel their size, so they move nothing, and the parent, a row,
 // has to clip them. `position: "absolute"` would not do: the terminal moves an
@@ -210,18 +216,37 @@ const shield = (
       marginRight={-cells}
       marginBottom={-rows}
     >
-      <Box flexDirection="row" flexShrink={0} height={rows} marginBottom={-rows}>
-        {Array.from({ length: Math.ceil(cells / GUTTER_CELLS) }, () => (
-          <Box flexShrink={0} width={GUTTER_CELLS}>
-            <Code source={Array.from({ length: rows }, () => ' ').join('\n')} startLine={GUTTER_LINE} />
+      <Box flexDirection="row" flexShrink={0} height={rows}>
+        {Array.from({ length: Math.ceil(cells / GUTTER_CELLS) }, (_, i) => (
+          <Box flexDirection="column" flexShrink={0} width={GUTTER_CELLS} height={rows}>
+            <Box flexShrink={0} height={rows} marginBottom={-rows}>
+              <Code source={Array.from({ length: rows }, () => ' ').join('\n')} startLine={GUTTER_LINE} />
+            </Box>
+            <Text backgroundColor={fill} color={color}>
+              {Array.from({ length: rows }, () => char.repeat(Math.min(GUTTER_CELLS, cells - i * GUTTER_CELLS))).join('\n')}
+            </Text>
           </Box>
         ))}
       </Box>
-      <Text backgroundColor={fill} color={color}>
-        {Array.from({ length: rows }, () => char.repeat(cells)).join('\n')}
-      </Text>
     </Box>
   )
+
+// A shield for a row that may reach the window's right edge. A cover that crosses that
+// edge is not painted, so whole gutters are laid from there inwards, at any width. It
+// goes first in a `row-reverse` Box. The last cell of a gutter can still be selected,
+// so a row inside a filled box, which has a side to its right, puts it under that side.
+type FromRightProps = Omit<ShieldProps, 'cells'> & { isInBox?: boolean }
+const shieldFromRight = (elements: Terminal, { columns, isInBox = false, ...props }: FromRightProps) => {
+  const { Box } = elements
+  const cells = Math.ceil(columns / GUTTER_CELLS) * GUTTER_CELLS
+  const under = isInBox ? 1 : 0
+
+  return (
+    <Box flexShrink={0} width={cells} marginLeft={under - cells} marginRight={-under}>
+      {shield(elements, { ...props, cells, columns })}
+    </Box>
+  )
+}
 
 // Hidden until the pointer is over the nearest keyed Box. It gets a light fill under
 // the pointer, as Claude Code's own buttons do. A copy turns it into a tick on a dark
@@ -349,7 +374,8 @@ export const register: Register = on => {
     // The bubble hugs its text, up to three quarters of the row.
     const columns = e.viewport?.columns ?? 80
     const inset = Math.floor(columns / 4)
-    const width = columns - inset - CHROME
+    const isWide = columns >= WIDE_COLUMNS
+    const width = columns - inset - CHROME - (isWide ? REPLY_INDENT : 0)
 
     const isLong = !isExpanded && wrappedRows(text, width) > PROMPT_FOLD.limit
     const isFolded = isLong && !(await read($, memberOf(isOpen, e)))
@@ -362,28 +388,53 @@ export const register: Register = on => {
       </Box>
     )
 
-    return (
-      <Box key="prompt" flexDirection="row" width="100%" marginTop={1}>
-        <Box flexGrow={1} flexShrink={0} minWidth={inset} overflow="hidden">
-          {shield(elements, { rows: rows + 2, cells: columns, columns })}
-          {/* Against the bubble, whose fill it gets under the pointer, so the two join up. */}
-          <Box position="absolute" top={1} right={0}>
-            {await copyButton($, elements, { requestId: e.requestId, text, what: 'prompt' })}
+    // A cut one would show its numbers when the chat widens, until the next drawing.
+    const wholeGutters = Math.floor(columns / GUTTER_CELLS) * GUTTER_CELLS
+    const space = (
+      <Box
+        flexDirection={isWide ? 'row-reverse' : 'row'}
+        flexGrow={1}
+        flexShrink={0}
+        minWidth={inset}
+        overflow="hidden"
+      >
+        {isWide
+          ? shieldFromRight(elements, { rows: rows + 2, columns })
+          : shield(elements, { rows: rows + 2, cells: wholeGutters, columns })}
+        {/* Against the bubble, whose fill it gets under the pointer, so the two join up. */}
+        <Box position="absolute" top={1} {...(isWide ? { left: 0 } : { right: 0 })}>
+          {await copyButton($, elements, { requestId: e.requestId, text, what: 'prompt' })}
+        </Box>
+      </Box>
+    )
+    const bubble = filledBox(
+      elements,
+      { rows, columns, fill: FILL },
+      <Box flexDirection="row-reverse" flexShrink={1} backgroundColor={FILL}>
+        {padding}
+        <Box flexDirection="row" flexShrink={1}>
+          {padding}
+          <Box flexDirection="column" flexShrink={1}>
+            <Text {...(isFolded ? { maxLines: PROMPT_FOLD.shown } : {})}>{drawn}</Text>
+            {isLong && foldButton($, elements, { requestId: e.requestId, isFolded, lines: text.split('\n').length })}
           </Box>
         </Box>
-        {filledBox(
-          elements,
-          { rows, columns, fill: FILL },
-          <Box flexDirection="row-reverse" flexShrink={1} backgroundColor={FILL}>
-            {padding}
-            <Box flexDirection="row" flexShrink={1}>
-              {padding}
-              <Box flexDirection="column" flexShrink={1}>
-                <Text {...(isFolded ? { maxLines: PROMPT_FOLD.shown } : {})}>{drawn}</Text>
-                {isLong && foldButton($, elements, { requestId: e.requestId, isFolded, lines: text.split('\n').length })}
-              </Box>
+      </Box>,
+    )
+
+    // The space comes first on either side, so the text is painted last (see filledBox).
+    return (
+      <Box key="prompt" flexDirection={isWide ? 'row-reverse' : 'row'} width="100%" marginTop={1}>
+        {space}
+        {isWide ? (
+          <Box flexDirection="row" flexShrink={1}>
+            <Box flexShrink={0} width={REPLY_INDENT} overflow="hidden">
+              {shield(elements, { rows: rows + 2, cells: REPLY_INDENT, columns: REPLY_INDENT })}
             </Box>
-          </Box>,
+            {bubble}
+          </Box>
+        ) : (
+          bubble
         )}
       </Box>
     )
@@ -441,14 +492,16 @@ export const register: Register = on => {
           </Box>
         </Box>
         {!e.props.isSummary && (
-          <Box flexDirection="row" width="100%" height={1} overflow="hidden">
-            {shield(elements, { rows: 1, cells: columns, columns })}
-            {await copyButton($, elements, { requestId: e.requestId, text: e.props.text, what: 'reply' })}
-            {closed !== null && (
-              <Box display="none" hover={{ display: 'flex' }} marginLeft={1}>
-                <Text color="subtle">{`${durationOf(closed.durationMs)} · ${timeOf(closed.at)}`}</Text>
-              </Box>
-            )}
+          <Box flexDirection="row-reverse" width="100%" height={1} overflow="hidden">
+            {shieldFromRight(elements, { rows: 1, columns })}
+            <Box flexDirection="row" flexGrow={1}>
+              {await copyButton($, elements, { requestId: e.requestId, text: e.props.text, what: 'reply' })}
+              {closed !== null && (
+                <Box display="none" hover={{ display: 'flex' }} marginLeft={1}>
+                  <Text color="subtle">{`${durationOf(closed.durationMs)} · ${timeOf(closed.at)}`}</Text>
+                </Box>
+              )}
+            </Box>
           </Box>
         )}
       </Box>
@@ -480,9 +533,9 @@ export const register: Register = on => {
           elements,
           { rows: rows + 1, columns, fill: CODE_FILL, isWide: true },
           <Box flexDirection="column" flexShrink={1} backgroundColor={CODE_FILL}>
-            <Box height={1} overflow="hidden">
-              {shield(elements, { rows: 1, cells: columns, columns, fill: CODE_FILL })}
-              <Box marginLeft={1}>
+            <Box flexDirection="row-reverse" height={1} overflow="hidden">
+              {shieldFromRight(elements, { rows: 1, columns, fill: CODE_FILL, isInBox: true })}
+              <Box flexGrow={1} marginLeft={1}>
                 <Text dimColor>{language}</Text>
               </Box>
               <Box position="absolute" right={0} top={0}>
