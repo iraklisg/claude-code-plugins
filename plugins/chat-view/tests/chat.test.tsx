@@ -245,6 +245,20 @@ test('a long prompt folds, opens and folds again, and always copies whole', asyn
   await ui.unmount()
 })
 
+test('a prompt sits on the right, and on the left in a wide terminal', async ($, on) => {
+  mock.store(on, { view: 'chat' })
+  engine(on)
+  for (const [columns, direction] of [
+    [159, 'row'],
+    [160, 'row-reverse'],
+  ] as const) {
+    const ui = await $.ui.mount({ ...row('hello'), surface: 'terminal', viewport: { columns, rows: 40 } })
+    expect((await ui.find({ key: 'prompt' }))?.props?.flexDirection).toBe(direction)
+    expect(await ui.find({ key: 'copy' })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
 test('a short prompt and the expanded transcript do not fold', async ($, on) => {
   mock.store(on, { view: 'chat' })
   engine(on)

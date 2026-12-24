@@ -23,7 +23,7 @@
     {
       "name": "chat-view",
       "source": "./plugins/chat-view",
-      "description": "A chat-app transcript: your prompts as bubbles on the right, code in cards, and copy icons on prompts, replies and code"
+      "description": "A chat-app transcript: your prompts as bubbles, code in cards, and copy icons on prompts, replies and code"
     }
   ]
 }

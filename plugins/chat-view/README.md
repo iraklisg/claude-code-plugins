@@ -2,7 +2,7 @@
 
 ![version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Firaklisg%2Fclaude-code-plugins%2Fmain%2Fplugins%2Fchat-view%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version)
 
-**A chat-app transcript: your prompts as bubbles on the right, code in cards, and copy icons on prompts, replies and code.**
+**A chat-app transcript: your prompts as bubbles, code in cards, and copy icons on prompts, replies and code.**
 
 ## Switch views
 
@@ -18,11 +18,11 @@ A switch redraws the whole transcript, and the setting persists across sessions.
 
 ## The chat view
 
-Like a chat app: your prompts sit on the right, Claude's replies on the left, without the bullet that opens them in the TUI view. A bubble is as wide as its text, up to three quarters of the transcript. Fenced code blocks are drawn in a lightly filled card that names their language.
+Like a chat app: your prompts sit on the right, Claude's replies on the left, without the bullet that opens them in the TUI view. In a terminal of 160 columns or more the prompts move to the left too, as in Telegram, so they stay near the replies. A bubble is as wide as its text, up to three quarters of the transcript. Fenced code blocks are drawn in a lightly filled card that names their language.
 
 **Copy icons** show when the pointer is over a prompt, a reply or a code card:
 
-- A prompt's sits at the left of its bubble and copies the prompt as you sent it, without the line breaks that wrapping adds on screen
+- A prompt's sits beside its bubble, on the side with the free space, and copies the prompt as you sent it, without the line breaks that wrapping adds on screen
 - A reply's sits under its last line and copies the reply as Markdown. Text Claude writes between tool calls is a reply of its own, so it has one too
 - A code card's sits in its top right corner and copies the code alone
 
