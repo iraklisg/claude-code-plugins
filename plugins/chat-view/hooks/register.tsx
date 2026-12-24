@@ -36,8 +36,8 @@ const isOpen = atom({ plugin: 'chat-view', key: 'isOpen' } as const, false)
 const copiedAt = atom({ plugin: 'chat-view', key: 'copiedAt' } as const, 0)
 const TICK_MS = 2000
 
-// The spaces are part of the button, which adds one more at the left: four cells
-// wide to click. The last one is room for the icon, wider than its cell in many fonts.
+// The spaces are part of the button and take its fill. The last one is also room for
+// the icon, wider than its cell in many fonts.
 const COPY = ' \uf0c5 '
 const COPIED = ' \uf00c '
 
@@ -187,8 +187,9 @@ const shield = (
     </Box>
   )
 
-// Hidden until the pointer is over the nearest keyed Box. A copy turns it into a
-// tick, which stays in view for a moment wherever the pointer goes.
+// Hidden until the pointer is over the nearest keyed Box. It gets a light fill under
+// the pointer, as Claude Code's own buttons do. A copy turns it into a tick on a dark
+// fill, which stays in view for a moment wherever the pointer goes.
 const copyButton = async (
   $: EngineInterface,
   { Box, Button, Text }: Terminal,
@@ -218,9 +219,15 @@ const copyButton = async (
           }}
         >
           <Box>
-            <Text color="subtle" hover={{ color: 'text' }}>
-              {isCopied ? COPIED : COPY}
-            </Text>
+            {isCopied ? (
+              <Text color="inverseText" backgroundColor="text">
+                {COPIED}
+              </Text>
+            ) : (
+              <Text color="subtle" hover={{ color: 'text', backgroundColor: FILL }}>
+                {COPY}
+              </Text>
+            )}
           </Box>
         </Button>
         <Box position="absolute" left={0} top={0} width={1}>
@@ -323,6 +330,7 @@ export const register: Register = on => {
       <Box key="prompt" flexDirection="row" width="100%" marginTop={1}>
         <Box flexGrow={1} flexShrink={0} minWidth={inset} overflow="hidden">
           {shield(elements, { rows: rows + 2, cells: columns, columns })}
+          {/* Against the bubble, whose fill it gets under the pointer, so the two join up. */}
           <Box position="absolute" top={1} right={0}>
             {await copyButton($, elements, { requestId: e.requestId, text, what: 'prompt' })}
           </Box>
