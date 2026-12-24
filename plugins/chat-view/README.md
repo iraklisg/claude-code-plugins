@@ -18,7 +18,7 @@ A switch redraws the whole transcript, and the setting persists across sessions.
 
 ## The chat view
 
-Like a chat app: your prompts sit on the right, Claude's replies on the left. A bubble is as wide as its text, up to three quarters of the transcript. Fenced code blocks are drawn in a lightly filled card that names their language.
+Like a chat app: your prompts sit on the right, Claude's replies on the left, without the bullet that opens them in the TUI view. A bubble is as wide as its text, up to three quarters of the transcript. Fenced code blocks are drawn in a lightly filled card that names their language.
 
 **Copy icons** show when the pointer is over a prompt, a reply or a code card:
 
@@ -27,6 +27,8 @@ Like a chat app: your prompts sit on the right, Claude's replies on the left. A 
 - A code card's sits in its top right corner and copies the code alone
 
 The icon gets a light fill under the pointer. After a click it turns into a tick on a dark fill for two seconds. A notification shows only if the copy failed.
+
+**Time and duration** show next to the copy icon of the reply that ends a turn, as `9s · 8:50`, in place of the "Churned for 9s · done 8:50" line. That line stays where no reply can show it: on turns from before you installed this version, on ones you interrupted, and while it waits for background agents.
 
 **Long content folds.** A prompt over 15 rows shows its first 10, and a code block over 40 lines its first 25, with a "Show more" button. The copy icons always copy everything.
 
@@ -58,6 +60,7 @@ Update with `claude plugin update chat-view@iraklisg`. Turn it off with `/plugin
 - The terminal only: other surfaces keep their own look
 - Hovering and clicking need Claude Code's fullscreen layout (`CLAUDE_CODE_NO_FLICKER=1`) and a terminal that passes mouse movement and clicks through
 - A [Nerd Font](https://www.nerdfonts.com/) for the icons
+- A reply still being written shows the bullet until it is complete: Claude Code draws that preview itself
 - An image in a prompt is copied as its `[Image #1]` placeholder
 - Requires a Claude Code build with mod support (written against 2.1.357)
 
