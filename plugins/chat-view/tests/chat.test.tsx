@@ -344,14 +344,17 @@ test('a reply shows when its turn ended and how long it took, and the closing li
   })
   engine(on)
   on('session.messages', () => ({
-    value: [{ role: 'assistant', text: 'hi', toolUses: [], uuid: 'message-2' }],
+    value: [{ role: 'assistant', text: 'hi', toolUses: [], uuid: '33b3962a-230f-4416-845f-bb8cd6325107' }],
   }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
   await $.turn.complete({ answer: 'hi', durationMs: 64_200, isAborted: false, turnId: 'turn-1', reason: 'answer' })
 
-  const shown = await $.ui.mount(reply('hi'))
-  expect((await shown.find({ type: 'Text', text: /·/ }))?.text).toBe('1m 4s · 8:05')
-  await shown.unmount()
+  // Claude Code draws the message under its uuid, or with the last group replaced.
+  for (const requestId of ['33b3962a-230f-4416-845f-bb8cd6325107', '33b3962a-230f-4416-845f-000000000000']) {
+    const shown = await $.ui.mount({ ...reply('hi'), requestId })
+    expect((await shown.find({ type: 'Text', text: /·/ }))?.text).toBe('1m 4s · 8:05')
+    await shown.unmount()
+  }
   const other = await $.ui.mount({ ...reply('hi'), requestId: 'message-1' })
   expect(await other.find({ type: 'Text', text: /·/ })).toBeUndefined()
   await other.unmount()

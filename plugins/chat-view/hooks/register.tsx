@@ -41,6 +41,10 @@ const TICK_MS = 2000
 const ending = atom({ plugin: 'chat-view', key: 'ending' } as const, null)
 const isShown = atom({ plugin: 'chat-view', key: 'isShown' } as const, false)
 
+// The transcript may draw a message under an id of its own, with the last group of its
+// uuid replaced (`…-000000000000`). The groups before it are the same in both.
+const messageOf = (id: string) => ({ requestId: id.split('-').slice(0, 4).join('-') })
+
 const durationOf = (ms: number) => {
   const seconds = Math.max(1, Math.floor(ms / 1000))
   const minutes = Math.floor(seconds / 60)
@@ -393,7 +397,7 @@ export const register: Register = on => {
     const last = 'deny' in rows ? undefined : rows[0]
     if (last?.uuid === undefined || last.role !== 'assistant' || last.text.trim() === '') return done
     const closed = { durationMs: e.durationMs, at: await $.clock.now() }
-    await update($, memberOf(ending, { requestId: last.uuid }), () => closed, { lasts: 'transcript' })
+    await update($, memberOf(ending, messageOf(last.uuid)), () => closed, { lasts: 'transcript' })
     await update($, memberOf(isShown, { requestId: String(e.durationMs) }), () => true, { lasts: 'transcript' })
 
     return done
@@ -420,7 +424,7 @@ export const register: Register = on => {
     if (isHidden || e.props.text.trim() === '') return reply
     const elements = $.ui.resolve(e)
     const { Box, Text } = elements
-    const closed = await read($, memberOf(ending, { requestId: e.requestId }))
+    const closed = await read($, memberOf(ending, messageOf(e.requestId)))
     const columns = e.viewport?.columns ?? 80
     // More rows than Markdown should need; the indent clips the rest.
     const rows = 2 * wordWrappedRows(e.props.text, columns - REPLY_INDENT) + 2
