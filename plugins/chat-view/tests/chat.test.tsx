@@ -179,6 +179,21 @@ test('a reply keeps its drawing and copies as markdown', async ($, on) => {
   await ui.unmount()
 })
 
+test('a reply opens with no bullet in the chat view alone', async ($, on) => {
+  const bullets: boolean[] = []
+  on('ui.render', { component: 'AssistantMessage' }, ($, e) => {
+    bullets.push(e.props.isFirstOfReply)
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  mock.store(on, { view: 'chat' })
+  for (const mount of [reply('hi'), { ...reply('hi'), surface: 'desktop' } as const]) {
+    const ui = await $.ui.mount(mount)
+    await ui.unmount()
+  }
+  expect(bullets).toEqual([false, true])
+})
+
 test('a summary, and a reply another plugin hides, get no button', async ($, on) => {
   mock.store(on, { view: 'chat' })
   on('ui.render', ($, e) => {
@@ -303,4 +318,54 @@ test('/chat-view toggles, sets and reports the view', async ($, on) => {
   expect(await run('status')).toBe('chat view')
   expect(await run('tui')).toBe('tui view')
   expect(await run('fancy')).toBe('use /chat-view [chat|tui|status]')
+})
+
+const closing = (durationMs: number, more: { isExpanded?: boolean } = {}) =>
+  ({
+    plugin: 'chat-view',
+    component: 'TurnDuration',
+    requestId: 'line-1',
+    props: { word: 'Baked', durationMs, ...more },
+    surface: 'terminal',
+  }) as const
+
+test('a reply shows when its turn ended and how long it took, and the closing line goes', async ($, on) => {
+  mock.store(on, { view: 'chat' })
+  mock.clock(on, { now: new Date(2026, 0, 2, 8, 5).getTime() })
+  // Beneath the mod: the engine's own line, with a row another plugin drew under it.
+  on('ui.render', { component: 'TurnDuration' }, ($, e) => {
+    const { Box, Text } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="column">
+        {{ type: 'engine', ref: 0 }}
+        <Text>facts</Text>
+      </Box>
+    )
+  })
+  engine(on)
+  on('session.messages', () => ({
+    value: [{ role: 'assistant', text: 'hi', toolUses: [], uuid: 'message-2' }],
+  }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.turn.complete({ answer: 'hi', durationMs: 64_200, isAborted: false, turnId: 'turn-1', reason: 'answer' })
+
+  const shown = await $.ui.mount(reply('hi'))
+  expect((await shown.find({ type: 'Text', text: /·/ }))?.text).toBe('1m 4s · 8:05')
+  await shown.unmount()
+  const other = await $.ui.mount({ ...reply('hi'), requestId: 'message-1' })
+  expect(await other.find({ type: 'Text', text: /·/ })).toBeUndefined()
+  await other.unmount()
+
+  // The turn no reply shows, and the ctrl+o transcript, keep the line. Another
+  // plugin's row under it always stays.
+  for (const [mount, hasLine] of [
+    [closing(64_200), false],
+    [closing(64_200, { isExpanded: true }), true],
+    [closing(3_000), true],
+  ] as const) {
+    const ui = await $.ui.mount(mount)
+    expect((await ui.find({ type: 'Text' }))?.text).toBe('facts')
+    expect((await ui.find({ type: 'engine' })) !== undefined).toBe(hasLine)
+    await ui.unmount()
+  }
 })

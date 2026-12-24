@@ -1,5 +1,5 @@
 import { atom, memberOf, read, update } from 'claude-code'
-import type { CoreEngineInterface, Elements, EngineInterface, Register } from 'claude-code'
+import type { CoreEngineInterface, Elements, EngineInterface, Register, RenderNode } from 'claude-code'
 
 // The view lives in $.store, which outlives the session and /clear. Bumped on
 // every change, so the transcript and the footer redraw.
@@ -36,6 +36,35 @@ const isOpen = atom({ plugin: 'chat-view', key: 'isOpen' } as const, false)
 const copiedAt = atom({ plugin: 'chat-view', key: 'copiedAt' } as const, 0)
 const TICK_MS = 2000
 
+// The turn a reply closed, by the reply's message id, and which durations a reply
+// shows. The closing line knows its turn by the duration alone.
+const ending = atom({ plugin: 'chat-view', key: 'ending' } as const, null)
+const isShown = atom({ plugin: 'chat-view', key: 'isShown' } as const, false)
+
+const durationOf = (ms: number) => {
+  const seconds = Math.max(1, Math.floor(ms / 1000))
+  const minutes = Math.floor(seconds / 60)
+  if (minutes === 0) return `${seconds}s`
+  if (minutes < 60) return `${minutes}m ${seconds % 60}s`
+
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+}
+const timeOf = (at: number) => {
+  const date = new Date(at)
+
+  return `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+// Takes the engine's own line out and keeps what other plugins drew around it (zen's facts).
+const withoutEngine = (node: RenderNode): RenderNode | null => {
+  if (typeof node !== 'object' || !('type' in node)) return node
+  if (node.type === 'engine') return null
+  if (!('children' in node) || node.children === undefined) return node
+  const children = node.children.map(withoutEngine).filter(child => child !== null)
+
+  return { ...node, children } as RenderNode
+}
+
 // The spaces are part of the button and take its fill. The last one is also room for
 // the icon, wider than its cell in many fonts.
 const COPY = ' \uf0c5 '
@@ -64,6 +93,9 @@ const CODE_FILL = 'bashMessageBackgroundColor'
 // Cells around a prompt's text: a side and two spaces at each end.
 const PROMPT_PADDING = 2
 const CHROME = 2 * (1 + PROMPT_PADDING)
+
+// Lines a reply up with the text of the tool and timer rows, past their markers.
+const REPLY_INDENT = 2
 
 // Cells around the code: the reply's indent, and a side and a space at each end.
 const CODE_CHROME = 6
@@ -353,23 +385,68 @@ export const register: Register = on => {
     )
   })
 
+  // Kept with the transcript, so a resumed session still has them.
+  on('turn.complete', async ($, e, next) => {
+    const done = await next(e)
+    if (e.agentId !== undefined || e.reason !== 'answer') return done
+    const rows = await $.session.messages({ last: 1 })
+    const last = 'deny' in rows ? undefined : rows[0]
+    if (last?.uuid === undefined || last.role !== 'assistant' || last.text.trim() === '') return done
+    const closed = { durationMs: e.durationMs, at: await $.clock.now() }
+    await update($, memberOf(ending, { requestId: last.uuid }), () => closed, { lasts: 'transcript' })
+    await update($, memberOf(isShown, { requestId: String(e.durationMs) }), () => true, { lasts: 'transcript' })
+
+    return done
+  }).catch(($, e, next) => next(e))
+
+  // The reply shows it under the pointer instead. A line that waits for background
+  // agents, and the ctrl+o transcript, stay as they are.
+  on('ui.render', { component: 'TurnDuration' }, async ($, e, next) => {
+    const line = await next(e)
+    if (e.props.isExpanded || e.props.waitingFor !== undefined || (await viewOf($)) === 'tui') return line
+    if (!(await read($, memberOf(isShown, { requestId: String(e.props.durationMs) })))) return line
+    const { Box } = $.ui.resolve(e)
+    const rest = withoutEngine(line)
+
+    return rest === null ? <Box display="none" /> : (rest as typeof line)
+  })
+
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
-    const reply = await next(e)
-    if ((await viewOf($)) === 'tui') return reply
+    if (e.surface !== 'terminal' || (await viewOf($)) === 'tui') return next(e)
+    // No bullet, as in a chat app. The engine drops its indent along with it.
+    const reply = await next({ ...e, props: { ...e.props, isFirstOfReply: false } })
     // Another plugin may hide a reply (zen does); it then gets no button.
     const isHidden = reply.type === 'Box' && reply.props?.display === 'none'
-    if (e.surface !== 'terminal' || e.props.isSummary || isHidden || e.props.text.trim() === '') return reply
+    if (isHidden || e.props.text.trim() === '') return reply
     const elements = $.ui.resolve(e)
-    const { Box } = elements
+    const { Box, Text } = elements
+    const closed = await read($, memberOf(ending, { requestId: e.requestId }))
     const columns = e.viewport?.columns ?? 80
+    // More rows than Markdown should need; the indent clips the rest.
+    const rows = 2 * wordWrappedRows(e.props.text, columns - REPLY_INDENT) + 2
 
     return (
       <Box key="reply" flexDirection="column">
-        {reply}
-        <Box flexDirection="row" width="100%" height={1} overflow="hidden">
-          {shield(elements, { rows: 1, cells: columns, columns })}
-          {await copyButton($, elements, { requestId: e.requestId, text: e.props.text, what: 'reply' })}
+        {/* The engine refuses its own drawing under a Box that sets a width or flexShrink. */}
+        <Box flexDirection="row">
+          <Box flexShrink={0} width={REPLY_INDENT} overflow="hidden">
+            {shield(elements, { rows, cells: REPLY_INDENT, columns: REPLY_INDENT })}
+          </Box>
+          <Box flexDirection="column" flexGrow={1}>
+            {reply}
+          </Box>
         </Box>
+        {!e.props.isSummary && (
+          <Box flexDirection="row" width="100%" height={1} overflow="hidden">
+            {shield(elements, { rows: 1, cells: columns, columns })}
+            {await copyButton($, elements, { requestId: e.requestId, text: e.props.text, what: 'reply' })}
+            {closed !== null && (
+              <Box display="none" hover={{ display: 'flex' }} marginLeft={1}>
+                <Text color="subtle">{`${durationOf(closed.durationMs)} · ${timeOf(closed.at)}`}</Text>
+              </Box>
+            )}
+          </Box>
+        )}
       </Box>
     )
   })
