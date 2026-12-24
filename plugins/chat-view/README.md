@@ -26,7 +26,7 @@ Like a chat app: your prompts sit on the right, Claude's replies on the left. A 
 - A reply's sits under its last line and copies the reply as Markdown. Text Claude writes between tool calls is a reply of its own, so it has one too
 - A code card's sits in its top right corner and copies the code alone
 
-After a click the icon turns into a tick for two seconds. A notification shows only if the copy failed.
+The icon gets a light fill under the pointer. After a click it turns into a tick on a dark fill for two seconds. A notification shows only if the copy failed.
 
 **Long content folds.** A prompt over 15 rows shows its first 10, and a code block over 40 lines its first 25, with a "Show more" button. The copy icons always copy everything.
 

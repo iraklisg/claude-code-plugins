@@ -84,6 +84,7 @@ test('a copy shows a tick for a moment, and a second copy starts it over', async
 
     await ui.press({ key: 'copy' })
     expect(await icon()).toBe('\uf00c')
+    expect((await ui.find({ type: 'Text', text: /\uf00c/ }))?.props?.backgroundColor).toBe('text')
     await clock.advance(1_500)
     await ui.press({ key: 'copy' })
     await clock.advance(1_500)
